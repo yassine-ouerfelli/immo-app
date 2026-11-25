@@ -100,10 +100,16 @@ export type ExtractionResult = {
 };
 
 
-const client = new Anthropic();
+// Created on first use, not when the file is imported. That way, code that only needs the
+// types or the cost function (tests, the UI) works without an ANTHROPIC_API_KEY.
+let client: Anthropic | null = null;
+function getClient(): Anthropic {
+  client ??= new Anthropic(); // reads ANTHROPIC_API_KEY from the environment
+  return client;
+}
 
 export async function extractDocument(pdf: Buffer): Promise<ExtractionResult> {
-  const response = await client.beta.messages.parse({
+  const response = await getClient().beta.messages.parse({
     model: MODEL,
     max_tokens: 16000,
     system: SYSTEM_PROMPT,

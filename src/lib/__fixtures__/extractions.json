@@ -1,0 +1,110 @@
+[
+  {
+    "filename": "MV_Becker_2019.pdf",
+    "extraction": {
+      "docType": "lease",
+      "propertyAddress": "Lindenstraße 12, 63065 Offenbach",
+      "unitLabel": "EG rechts",
+      "tenantNames": ["Thomas Becker"],
+      "leaseStart": "2019-09-01",
+      "coldRent": 650
+    }
+  },
+  {
+    "filename": "Becker_Vertrag_Kopie.pdf",
+    "extraction": {
+      "docType": "lease",
+      "propertyAddress": "Lindenstraße 12, 63065 Offenbach",
+      "unitLabel": "EG rechts",
+      "tenantNames": ["Thomas Becker"],
+      "leaseStart": "2019-09-01",
+      "coldRent": 650
+    }
+  },
+  {
+    "filename": "Mietvertrag_Mueller.pdf",
+    "extraction": {
+      "docType": "lease",
+      "propertyAddress": "Lindenstraße 12, 63065 Offenbach am Main",
+      "unitLabel": "Erdgeschoss links",
+      "tenantNames": ["Anna Müller"],
+      "leaseStart": "2021-04-01",
+      "coldRent": 720
+    }
+  },
+  {
+    "filename": "Mieterhoehung_Mueller_2025.pdf",
+    "extraction": {
+      "docType": "rent_increase",
+      "propertyAddress": "Lindenstraße 12, 63065 Offenbach am Main",
+      "unitLabel": "EG links",
+      "tenantNames": ["Anna Müller"],
+      "newColdRent": 780,
+      "effectiveFrom": "2025-07-01"
+    }
+  },
+  {
+    "filename": "Mietvertrag_Hoffmann.pdf",
+    "extraction": {
+      "docType": "lease",
+      "propertyAddress": "Lindenstraße 12, 63065 Offenbach am Main",
+      "unitLabel": "1. Obergeschoss links",
+      "tenantNames": ["Jens Hoffmann"],
+      "leaseStart": "2018-03-01",
+      "coldRent": 690
+    }
+  },
+  {
+    "filename": "Kuendigungsbestaetigung_Hoffmann.pdf",
+    "extraction": {
+      "docType": "termination",
+      "propertyAddress": "Lindenstrasse 12, 63065 Offenbach",
+      "unitLabel": "1. OG links",
+      "tenantNames": ["Jens Hoffmann"],
+      "leaseEnd": "2025-10-31"
+    }
+  },
+  {
+    "filename": "Mietvertrag_Wagner_2025.pdf",
+    "extraction": {
+      "docType": "lease",
+      "propertyAddress": "Lindenstr. 12, 63065 Offenbach",
+      "unitLabel": "1. OG links",
+      "tenantNames": ["Sophie Wagner"],
+      "leaseStart": "2025-11-01",
+      "coldRent": 820
+    }
+  },
+  {
+    "filename": "Mietvertrag_Schmidt.pdf",
+    "extraction": {
+      "docType": "lease",
+      "propertyAddress": "Hauptstr. 5, 64283 Darmstadt",
+      "unitLabel": "Wohnung Nr. 1 (Erdgeschoss)",
+      "tenantNames": ["Petra Schmidt"],
+      "leaseStart": "2020-06-01",
+      "coldRent": 560
+    }
+  },
+  {
+    "filename": "Mietvertrag_Yilmaz.pdf",
+    "extraction": {
+      "docType": "lease",
+      "propertyAddress": "Hauptstraße 5, 64283 Darmstadt",
+      "unitLabel": "Wohnung Nr. 2 (Obergeschoss)",
+      "tenantNames": ["Ahmet Yilmaz"],
+      "leaseStart": "2023-02-01",
+      "coldRent": null,
+      "conflicts": [
+        { "field": "coldRent", "values": ["750", "780"], "note": "§ 4 says 750, the attachment says 780" }
+      ]
+    }
+  },
+  {
+    "filename": "Scan_Grundsteuer_2026.pdf",
+    "extraction": {
+      "docType": "tax_notice",
+      "propertyAddress": "Hauptstraße 5, 64283 Darmstadt"
+    }
+  }
+]
