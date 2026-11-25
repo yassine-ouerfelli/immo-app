@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────── RAW DATA ─────────
+
+enum DocumentStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+model Document {
+  id           Int            @id @default(autoincrement())
+  filename     String
+  mimeType     String
+  sha256       String         @unique
+  data         Bytes
+  status       DocumentStatus @default(PENDING)
+  error        String?
+  docType      String?
+  extraction   Json?
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  costUsd      Decimal?       @db.Decimal(10, 6)
+  createdAt    DateTime       @default(now())
+  processedAt  DateTime?
+
+  properties   Property[]     @relation("PropertySources")
+  leases       Lease[]        @relation("LeaseSources")
+  rentChanges  RentChange[]
+  issues       OpenIssue[]    @relation("IssueSources")
+}
+
+// ───────── DERIVED DATA (the portfolio) ─────────
+
+model Property {
+  id            Int        @id @default(autoincrement())
+  address       String
+  normalizedKey String     @unique
+  units         Unit[]
+  documents     Document[] @relation("PropertySources")
+}
+
+model Unit {
+  id            Int      @id @default(autoincrement())
+  label         String
+  normalizedKey String
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  propertyId    Int
+  leases        Lease[]
+
+  @@unique([propertyId, normalizedKey])
+}
+
+model Tenant {
+  id             Int     @id @default(autoincrement())
+  name           String
+  normalizedName String  @unique
+  leases         Lease[]
+}
+
+model Lease {
+  id          Int          @id @default(autoincrement())
+  unit        Unit         @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  unitId      Int
+  tenants     Tenant[]
+  startDate   DateTime     @db.Date
+  endDate     DateTime?    @db.Date
+  initialRent Decimal      @db.Decimal(10, 2)
+  rentChanges RentChange[]
+  documents   Document[]   @relation("LeaseSources")
+
+  @@index([unitId])
+}
+
+model RentChange {
+  id               Int       @id @default(autoincrement())
+  lease            Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  leaseId          Int
+  effectiveFrom    DateTime  @db.Date
+  amount           Decimal   @db.Decimal(10, 2)
+  sourceDocument   Document? @relation(fields: [sourceDocumentId], references: [id])
+  sourceDocumentId Int?
+
+  @@index([leaseId])
+}
+
+enum IssueKind {
+  CONFLICT
+  MISSING
+  UNMATCHED
+  OVERLAP
+  FAILED
+}
+
+model OpenIssue {
+  id          Int        @id @default(autoincrement())
+  kind        IssueKind
+  message     String
+  details     Json?
+  fingerprint String     @unique
+  documents   Document[] @relation("IssueSources")
+  createdAt   DateTime   @default(now())
+}
