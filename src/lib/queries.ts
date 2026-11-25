@@ -2,13 +2,13 @@
 // The rent is calculated here from the stored rent changes, never stored itself.
 
 import { prisma } from "./db";
-import { currentLease, rentOn, todayUtc } from "./rent";
+import { currentLease, rentOn, todayIso, toIsoDate } from "./rent";
 
 /**
  * Everything the portfolio page needs, as plain JSON-friendly objects.
- * `date` = which day to look at (default today). The rent is calculated, not stored.
+ * `date` = which day to look at, "YYYY-MM-DD" (default today). The rent is calculated, not stored.
  */
-export async function getPortfolio(date: Date = todayUtc()) {
+export async function getPortfolio(date: string = todayIso()) {
   const properties = await prisma.property.findMany({
     orderBy: { address: "asc" },
     include: {
@@ -34,15 +34,16 @@ export async function getPortfolio(date: Date = todayUtc()) {
     address: p.address,
     documents: p.documents,
     units: p.units.map((u) => {
-      // Prisma returns money as Decimal objects → convert to numbers for the rent logic.
+      // Prisma returns money as Decimal objects and dates as Date objects.
+      // Convert to numbers and "YYYY-MM-DD" text, which is what the rent logic works with.
       const leases = u.leases.map((l) => ({
         id: l.id,
         tenants: l.tenants.map((t) => t.name),
-        startDate: l.startDate,
-        endDate: l.endDate,
+        startDate: toIsoDate(l.startDate),
+        endDate: l.endDate === null ? null : toIsoDate(l.endDate),
         initialRent: l.initialRent === null ? null : Number(l.initialRent),
         rentChanges: l.rentChanges.map((c) => ({
-          effectiveFrom: c.effectiveFrom,
+          effectiveFrom: toIsoDate(c.effectiveFrom),
           amount: Number(c.amount),
         })),
         documents: l.documents,

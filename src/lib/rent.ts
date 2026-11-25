@@ -1,12 +1,15 @@
 // Rent and lease logic that depends on a date.
 // Nothing here is stored in the database: it is calculated when someone looks,
 // so "current rent" is always correct, also next year.
+//
+// Dates are text in the form "YYYY-MM-DD" (the same as in reconcile.ts).
+// In this format, comparing the text compares the dates: "2025-06-30" < "2025-07-01".
 
-export type RentChangeLike = { effectiveFrom: Date; amount: number };
+export type RentChangeLike = { effectiveFrom: string; amount: number };
 
 export type LeaseLike = {
-  startDate: Date;
-  endDate: Date | null;
+  startDate: string;
+  endDate: string | null;
   initialRent: number | null;
   rentChanges: RentChangeLike[];
 };
@@ -16,22 +19,21 @@ export type LeaseLike = {
  * the latest rent change with effectiveFrom <= date, otherwise the initial rent.
  *
  * Müller: initial 720, change to 780 from 2025-07-01
- *   rentOn(lease, 2025-06-30) → 720
- *   rentOn(lease, 2025-07-01) → 780
+ *   rentOn(lease, "2025-06-30") → 720
+ *   rentOn(lease, "2025-07-01") → 780
  *
  * Returns null if the rent is unknown (e.g. Yilmaz: 750 or 780?).
  */
-export function rentOn(lease: LeaseLike, date: Date): number | null {
+export function rentOn(lease: LeaseLike, date: string): number | null {
   const applied = lease.rentChanges
-    .filter((c) => c.effectiveFrom.getTime() <= date.getTime())
-    .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
+    .filter((c) => c.effectiveFrom <= date)
+    .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
   return applied[0]?.amount ?? lease.initialRent;
 }
 
 /** Is the lease running on `date`? start <= date and (no end or end >= date) */
-export function isActiveOn(lease: Pick<LeaseLike, "startDate" | "endDate">, date: Date): boolean {
-  const t = date.getTime();
-  return lease.startDate.getTime() <= t && (lease.endDate === null || lease.endDate.getTime() >= t);
+export function isActiveOn(lease: Pick<LeaseLike, "startDate" | "endDate">, date: string): boolean {
+  return lease.startDate <= date && (lease.endDate === null || lease.endDate >= date);
 }
 
 /**
@@ -41,22 +43,25 @@ export function isActiveOn(lease: Pick<LeaseLike, "startDate" | "endDate">, date
  */
 export function currentLease<T extends Pick<LeaseLike, "startDate" | "endDate">>(
   leases: T[],
-  date: Date,
+  date: string,
 ): T | null {
   const active = leases
     .filter((l) => isActiveOn(l, date))
-    .sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
+    .sort((a, b) => b.startDate.localeCompare(a.startDate));
   return active[0] ?? null;
 }
 
-/** "2025-07-01" → Date at midnight UTC. Anything else → null. */
-export function parseIsoDate(value: string | null | undefined): Date | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const d = new Date(`${value}T00:00:00.000Z`);
-
-  return d.toISOString().startsWith(value) ? d : null;
+/** A Date from the database (@db.Date, midnight UTC) → "YYYY-MM-DD". */
+export function toIsoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
-export function todayUtc(): Date {
-  return parseIsoDate(new Date().toISOString().slice(0, 10))!;
+/** "YYYY-MM-DD" → Date at midnight UTC, for writing to a @db.Date column. */
+export function fromIsoDate(value: string): Date {
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
+/** Today as "YYYY-MM-DD". */
+export function todayIso(): string {
+  return toIsoDate(new Date());
 }

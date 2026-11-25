@@ -1,4 +1,4 @@
-// Full pipeline from the terminal: save PDFs → extraction → rebuild portfolio → print it.
+// path used : save PDFs → extraction → rebuild portfolio → print it.
 //
 //   npm run process                                         → all PDFs in sample-documents/, read by the AI
 //   npm run process -- sample-documents/MV_Becker_2019.pdf  → just one file
@@ -22,26 +22,11 @@ import { getIssues, getPortfolio } from "../src/lib/queries";
 import { rebuildPortfolio } from "../src/lib/rebuild";
 
 const euro = (n: number | null) => (n === null ? "⚠ unclear" : `${n.toFixed(2)} €`);
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "open-ended");
-
-// Every field the AI always returns; a fixture only lists the fields its document contains.
-const BLANK = {
-  propertyAddress: null,
-  unitLabel: null,
-  tenantNames: [],
-  leaseStart: null,
-  leaseEnd: null,
-  coldRent: null,
-  newColdRent: null,
-  effectiveFrom: null,
-  conflicts: [],
-  evidence: [],
-  notes: null,
-};
 
 /** Store the fixture extraction for this document instead of asking the AI. */
 async function applyFixture(id: number, filename: string) {
-  const fixture = fixtures.find((f) => f.filename === filename);
+  // The fixture file is an object: { "Mietvertrag_Mueller.pdf": { …extraction… }, … }
+  const fixture = (fixtures as Record<string, unknown>)[filename];
   if (!fixture) {
     return prisma.document.update({
       where: { id },
@@ -49,7 +34,7 @@ async function applyFixture(id: number, filename: string) {
     });
   }
   // Same Zod check as for real AI answers, so a typo in the fixture file is caught here.
-  const extraction = ExtractionSchema.parse({ ...BLANK, ...fixture.extraction });
+  const extraction = ExtractionSchema.parse(fixture);
   return prisma.document.update({
     where: { id },
     data: {
@@ -124,9 +109,12 @@ async function main() {
   }
 
   const plan = await rebuildPortfolio();
+  const units = plan.properties.flatMap((p) => p.units);
+  const leases = units.flatMap((u) => u.leases);
+  const tenants = new Set(leases.flatMap((l) => l.tenants.map((t) => t.key)));
   console.log(
-    `\nRebuilt: ${plan.properties.length} properties, ${plan.units.length} units, ` +
-      `${plan.tenants.length} tenants, ${plan.leases.length} leases, ${plan.issues.length} open issues\n`,
+    `\nRebuilt: ${plan.properties.length} properties, ${units.length} units, ` +
+      `${tenants.size} tenants, ${leases.length} leases, ${plan.issues.length} open issues\n`,
   );
 
   for (const p of await getPortfolio()) {
@@ -135,7 +123,7 @@ async function main() {
       const c = u.current;
       console.log(
         `  ${u.label.padEnd(30)} ` +
-          (c ? `${c.tenants.join(", ").padEnd(16)} since ${day(c.startDate)}  ${euro(c.rent)}` : "vacant"),
+          (c ? `${c.tenants.join(", ").padEnd(16)} since ${c.startDate}  ${euro(c.rent)}` : "vacant"),
       );
     }
   }

@@ -1,25 +1,46 @@
 // WRITE side of the portfolio:
-//   rebuildPortfolio() → load all documents, run reconcile(), replace the derived tables
+//   rebuildPortfolio() → load all documents, run buildPortfolio(), replace the derived tables
 
 import { prisma } from "./db";
 import type { Extraction } from "./extraction";
-import { reconcile, type DocInput, type PortfolioPlan } from "./reconcile";
+import { buildPortfolio, type PlannedIssue, type PortfolioPlan, type SourceDoc } from "./reconcile";
+import { fromIsoDate } from "./rent";
 
 /**
  * Throw away the derived tables and build them again from ALL documents.
  * Runs in one transaction: either everything is replaced, or nothing changes.
  */
 export async function rebuildPortfolio(): Promise<PortfolioPlan> {
+  // Sorted by id = upload order, so "the first document wins" in a conflict means "first uploaded".
   const rows = await prisma.document.findMany({
+    orderBy: { id: "asc" },
     select: { id: true, filename: true, status: true, error: true, extraction: true },
   });
-  const docs: DocInput[] = rows.map((r) => ({
-    ...r,
-    // The JSON column was validated with Zod before it was saved (see documents.ts).
-    extraction: r.extraction as unknown as Extraction | null,
-  }));
 
-  const plan = reconcile(docs);
+  // Documents the AI read successfully go into buildPortfolio().
+  const docs: SourceDoc[] = rows
+    .filter((r) => r.status === "DONE" && r.extraction !== null)
+    // The JSON column was validated with Zod before it was saved (see documents.ts).
+    .map((r) => ({ id: r.id, filename: r.filename, extraction: r.extraction as unknown as Extraction }));
+
+  // Documents that could not be read become an open item, so they don't disappear silently.
+  const failedIssues: PlannedIssue[] = rows
+    .filter((r) => r.status === "FAILED")
+    .map((r) => ({
+      kind: "FAILED",
+      message: `${r.filename} could not be read: ${r.error ?? "unknown error"}`,
+      fingerprint: `failed:${r.filename}`,
+      documentIds: [r.id],
+    }));
+
+  const built = buildPortfolio(docs);
+  const plan: PortfolioPlan = { ...built, issues: [...failedIssues, ...built.issues] };
+
+  // Every lease lists its tenants. Collect each person once (same normalized name = same person).
+  const tenants = new Map<string, string>(); // key → display name
+  for (const lease of plan.properties.flatMap((p) => p.units).flatMap((u) => u.leases)) {
+    for (const t of lease.tenants) if (!tenants.has(t.key)) tenants.set(t.key, t.name);
+  }
 
   await prisma.$transaction(async (tx) => {
     // 1. Delete the old portfolio. Children first; join-table rows go automatically.
@@ -30,65 +51,58 @@ export async function rebuildPortfolio(): Promise<PortfolioPlan> {
     await tx.property.deleteMany();
     await tx.tenant.deleteMany();
 
-    // 2. Properties. Remember key → new database id for the next steps.
-    const propertyIds = new Map<string, number>();
+    // 2. Tenants. Remember key → new database id, for linking them to leases.
+    const tenantIds = new Map<string, number>();
+    for (const [key, name] of tenants) {
+      const row = await tx.tenant.create({ data: { name, normalizedName: key } });
+      tenantIds.set(key, row.id);
+    }
+
+    // 3. The tree: property → units → leases (with tenants, sources and rent changes).
     for (const p of plan.properties) {
-      const row = await tx.property.create({
+      const property = await tx.property.create({
         data: {
           address: p.address,
           normalizedKey: p.key,
           documents: { connect: p.documentIds.map((id) => ({ id })) },
         },
       });
-      propertyIds.set(p.key, row.id);
+
+      for (const u of p.units) {
+        const unit = await tx.unit.create({
+          data: { label: u.label, normalizedKey: u.key, propertyId: property.id },
+        });
+
+        for (const l of u.leases) {
+          await tx.lease.create({
+            data: {
+              unitId: unit.id,
+              startDate: fromIsoDate(l.startDate),
+              endDate: l.endDate === null ? null : fromIsoDate(l.endDate),
+              initialRent: l.initialRent,
+              tenants: { connect: l.tenants.map((t) => ({ id: tenantIds.get(t.key)! })) },
+              documents: { connect: [...new Set(l.sourceDocumentIds)].map((id) => ({ id })) },
+              rentChanges: {
+                create: l.rentChanges.map((c) => ({
+                  effectiveFrom: fromIsoDate(c.effectiveFrom),
+                  amount: c.amount,
+                  sourceDocumentId: c.sourceDocumentId,
+                })),
+              },
+            },
+          });
+        }
+      }
     }
 
-    // 3. Units
-    const unitIds = new Map<string, number>();
-    for (const u of plan.units) {
-      const row = await tx.unit.create({
-        data: { label: u.label, normalizedKey: u.key, propertyId: propertyIds.get(u.propertyKey)! },
-      });
-      unitIds.set(`${u.propertyKey}|${u.key}`, row.id);
-    }
-
-    // 4. Tenants
-    const tenantIds = new Map<string, number>();
-    for (const t of plan.tenants) {
-      const row = await tx.tenant.create({ data: { name: t.name, normalizedName: t.key } });
-      tenantIds.set(t.key, row.id);
-    }
-
-    // 5. Leases with their tenants, source documents and rent changes
-    for (const l of plan.leases) {
-      await tx.lease.create({
-        data: {
-          unitId: unitIds.get(`${l.propertyKey}|${l.unitKey}`)!,
-          startDate: l.startDate,
-          endDate: l.endDate,
-          initialRent: l.initialRent,
-          tenants: { connect: l.tenantKeys.map((k) => ({ id: tenantIds.get(k)! })) },
-          documents: { connect: l.documentIds.map((id) => ({ id })) },
-          rentChanges: {
-            create: l.rentChanges.map((c) => ({
-              effectiveFrom: c.effectiveFrom,
-              amount: c.amount,
-              sourceDocumentId: c.documentId,
-            })),
-          },
-        },
-      });
-    }
-
-    // 6. Open issues
+    // 4. Open issues
     for (const i of plan.issues) {
       await tx.openIssue.create({
         data: {
           kind: i.kind,
           message: i.message,
           fingerprint: i.fingerprint,
-          details: i.details as object | undefined,
-          documents: { connect: i.documentIds.map((id) => ({ id })) },
+          documents: { connect: [...new Set(i.documentIds)].map((id) => ({ id })) },
         },
       });
     }
