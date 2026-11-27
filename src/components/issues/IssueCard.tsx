@@ -5,8 +5,8 @@ import { IssueKindBadge } from "./IssueKindBadge";
 
 // What the user can do about each kind of issue
 const nextStep: Record<PortfolioIssue["kind"], string> = {
-  CONFLICT: "Check the source document, then upload a corrected or clarifying document.",
-  MISSING: "Upload a document that contains the missing value.",
+  CONFLICT: "Check the source document. If it is wrong, delete it under Documents and upload a corrected version.",
+  MISSING: "Upload a document that contains the missing value, or replace the incomplete one under Documents.",
   UNMATCHED: "Upload the related lease, or ignore this document if it does not belong to the portfolio.",
   OVERLAP: "Upload the termination of the earlier lease.",
   FAILED: "Check that the file is a readable PDF and upload it again.",

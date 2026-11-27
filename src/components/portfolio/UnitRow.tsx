@@ -44,7 +44,9 @@ export function UnitRow({ unit }: { unit: PortfolioUnit }) {
 function unitNotes(unit: PortfolioUnit): string[] {
   const notes: string[] = [];
   const inc = unit.lastIncrease;
-  if (inc && inc.from !== null) {
+  if (inc && inc.to === null) {
+    notes.push(`Rent increase on ${formatDate(inc.effectiveFrom)} with unclear amount`);
+  } else if (inc && inc.from !== null) {
     notes.push(`Increased from ${formatEuro(inc.from)} on ${formatDate(inc.effectiveFrom)}`);
   }
   const prev = unit.previous;

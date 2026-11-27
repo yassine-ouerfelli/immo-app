@@ -5,7 +5,8 @@
 // Dates are text in the form "YYYY-MM-DD" (the same as in reconcile.ts).
 // In this format, comparing the text compares the dates: "2025-06-30" < "2025-07-01".
 
-export type RentChangeLike = { effectiveFrom: string; amount: number };
+// amount null = the document contradicts itself: the rent is unclear from this date on
+export type RentChangeLike = { effectiveFrom: string; amount: number | null };
 
 export type LeaseLike = {
   startDate: string;
@@ -22,13 +23,14 @@ export type LeaseLike = {
  *   rentOn(lease, "2025-06-30") → 720
  *   rentOn(lease, "2025-07-01") → 780
  *
- * Returns null if the rent is unknown (e.g. Yilmaz: 750 or 780?).
+ * Returns null if the rent is unknown (e.g. Yilmaz: 750 or 780?, or Schmidt from 2026-02-01: 590 or 600?).
  */
 export function rentOn(lease: LeaseLike, date: string): number | null {
   const applied = lease.rentChanges
     .filter((c) => c.effectiveFrom <= date)
     .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
-  return applied[0]?.amount ?? lease.initialRent;
+  // Not `?? initialRent`: an unclear change (amount null) must stay unclear, not fall back to the old rent
+  return applied.length > 0 ? applied[0].amount : lease.initialRent;
 }
 
 /**
@@ -41,7 +43,7 @@ export function lastRentChange(lease: LeaseLike, date: string) {
     .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
   const last = applied[applied.length - 1];
   if (!last) return null;
-  const before = applied[applied.length - 2]?.amount ?? lease.initialRent;
+  const before = applied.length > 1 ? applied[applied.length - 2].amount : lease.initialRent;
   return { from: before, to: last.amount, effectiveFrom: last.effectiveFrom };
 }
 

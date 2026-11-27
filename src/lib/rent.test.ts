@@ -30,6 +30,12 @@ describe("rentOn", () => {
     expect(rentOn(lease, "2026-01-01")).toBe(800);
   });
 
+  it("returns null from the date of a rent change with an unclear amount, not the old rent", () => {
+    const lease = { ...mueller, rentChanges: [{ effectiveFrom: "2025-07-01", amount: null }] };
+    expect(rentOn(lease, "2025-06-30")).toBe(720);
+    expect(rentOn(lease, "2025-07-01")).toBeNull();
+  });
+
   it("returns null when the rent is unknown", () => {
     expect(rentOn({ ...mueller, initialRent: null, rentChanges: [] }, "2026-01-01")).toBeNull();
   });

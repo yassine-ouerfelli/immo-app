@@ -120,7 +120,7 @@ describe("buildPortfolio with a contradictory rent increase", () => {
     }),
   };
 
-  it("reports a conflict with both amounts, not a missing value, and keeps the old rent", () => {
+  it("reports a conflict with both amounts, not a missing value", () => {
     const plan = buildPortfolio([...allDocs, schmidtIncrease]);
     const forDoc = plan.issues.filter((i) => i.documentIds.includes(98));
 
@@ -128,8 +128,22 @@ describe("buildPortfolio with a contradictory rent increase", () => {
     // \s also matches the non-breaking space Intl puts before "€"
     expect(forDoc[0].title).toMatch(/^New cold rent: 590,00\s€ or 600,00\s€\?$/);
 
+  });
+
+  it("keeps the old rent before the increase and makes it unclear from the effective date on", () => {
+    const plan = buildPortfolio([...allDocs, schmidtIncrease]);
+    const schmidt = find(plan, "Hauptstraße 5", "Wohnung Nr. 1 (Erdgeschoss)").unit!.leases[0];
+    expect(rentOn(schmidt, "2026-01-31")).toBe(560);
+    expect(rentOn(schmidt, "2026-02-01")).toBeNull(); // 590 or 600: not guessed, and not the old 560 either
+    expect(rentOn(schmidt, TODAY)).toBeNull();
+  });
+
+  it("does not change today's rent when the contradictory increase is still in the future", () => {
+    const future = { ...schmidtIncrease, extraction: { ...schmidtIncrease.extraction, effectiveFrom: "2027-02-01" } };
+    const plan = buildPortfolio([...allDocs, future]);
     const schmidt = find(plan, "Hauptstraße 5", "Wohnung Nr. 1 (Erdgeschoss)").unit!.leases[0];
     expect(rentOn(schmidt, TODAY)).toBe(560);
+    expect(rentOn(schmidt, "2027-02-01")).toBeNull();
   });
 });
 
@@ -186,9 +200,12 @@ describe("buildPortfolio with a second letter for the same lease", () => {
     expect(newIssues(plan)).toHaveLength(0);
   });
 
-  it("flags two different new rents for the same day", () => {
+  it("flags two different new rents for the same day and makes the rent unclear from then on", () => {
     const plan = buildPortfolio([...allDocs, copyOf(increase, { newColdRent: 800 })]);
-    expect(leaseOf(plan, "Anna Müller").rentChanges.map((c) => c.amount)).toEqual([780]);
+    const mueller = leaseOf(plan, "Anna Müller");
+    expect(mueller.rentChanges.map((c) => c.amount)).toEqual([null]); // 780 or 800: not guessed
+    expect(rentOn(mueller, "2025-06-30")).toBe(720);
+    expect(rentOn(mueller, TODAY)).toBeNull();
     expect(newIssues(plan).map((i) => i.kind)).toContain("CONFLICT");
   });
 });

@@ -124,8 +124,9 @@ A cheaper model would probably be enough for short letters; I kept one model for
   documents it has never seen: a lease for a new property, a rent increase,
   a termination for a tenant without a lease, a utility bill (unknown type) and a rent increase that contradicts
   itself (590 € in the text, 600 € in the table). All were placed correctly or listed as open issues; nothing was
-  guessed. This test found one bug (contradictions in letters were shown as "missing"), which is fixed and covered
-  by a test.
+  guessed. This test found two weaknesses, both fixed and covered by tests: contradictions in letters were shown
+  as "missing", and a contradictory rent increase kept showing the old rent. Now the current rent is "unclear"
+  from the increase's effective date on (560 € before 01.02.2026, then 590 € or 600 €?), never the outdated value.
 
 ---
 

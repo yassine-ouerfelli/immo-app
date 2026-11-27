@@ -29,7 +29,8 @@ export type PlannedIssue = {
 };
 
 export type PlannedTenant = { key: string; name: string };
-export type PlannedRentChange = { effectiveFrom: string; amount: number; sourceDocumentId: number };
+// amount null = the letter contradicts itself: the rent is unclear from effectiveFrom on
+export type PlannedRentChange = { effectiveFrom: string; amount: number | null; sourceDocumentId: number };
 
 export type PlannedLease = {
   propertyKey: string;
@@ -278,8 +279,12 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
     const x = doc.extraction;
     if (x.docType !== "rent_increase") continue;
     const contradictory = reportAiConflicts(doc, doc.filename);
-    if (x.newColdRent === null || !isIsoDate(x.effectiveFrom)) {
-      // Empty because the letter contradicts itself (e.g. 590 € vs 600 €)? Then the conflict explains it.
+    const from = isIsoDate(x.effectiveFrom) ? x.effectiveFrom : null;
+    // The date is clear but the amount contradicts itself (e.g. 590 € vs 600 €): keep the increase without an amount,
+    // so the rent counts as unclear from that date on instead of silently staying at the old value.
+    const amountUnclear = x.newColdRent === null && contradictory.has("newColdRent");
+    if (from === null || (x.newColdRent === null && !amountUnclear)) {
+      // Empty because the letter contradicts itself? Then the conflict already explains it.
       if (!contradictory.has("newColdRent") && !contradictory.has("effectiveFrom")) {
         addIssue({
           kind: "MISSING",
@@ -292,28 +297,33 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
       }
       continue;
     }
-    const lease = findLease(doc, x.effectiveFrom);
+    const lease = findLease(doc, from);
     if (!lease) {
       unmatched(doc);
       continue;
     }
     // Is there already a rent change for the same day (from another document)?
-    const sameDay = lease.rentChanges.find((change) => change.effectiveFrom === x.effectiveFrom);
-    if (sameDay && sameDay.amount !== x.newColdRent) {
-      // Different amount for the same day → don't pick one, flag it.
-      addIssue({
-        kind: "CONFLICT",
-        title: `New cold rent from ${germanDate(x.effectiveFrom)}: ${euro(sameDay.amount)} or ${euro(x.newColdRent)}?`,
-        context: where(x),
-        message: `${doc.filename} says ${euro(x.newColdRent)}, but another document says ${euro(sameDay.amount)} for the same day.`,
-        fingerprint: `conflict:${doc.filename}:newColdRent`,
-        documentIds: [sameDay.sourceDocumentId, doc.id],
-      });
+    const amount = x.newColdRent; // null = unclear
+    const sameDay = lease.rentChanges.find((change) => change.effectiveFrom === from);
+    if (sameDay && sameDay.amount !== amount) {
+      // Different amounts for the same day → don't pick one, flag it (unless one is already a reported conflict).
+      if (sameDay.amount !== null && amount !== null) {
+        addIssue({
+          kind: "CONFLICT",
+          title: `New cold rent from ${germanDate(from)}: ${euro(sameDay.amount)} or ${euro(amount)}?`,
+          context: where(x),
+          message: `${doc.filename} says ${euro(amount)}, but another document says ${euro(sameDay.amount)} for the same day.`,
+          fingerprint: `conflict:${doc.filename}:newColdRent`,
+          documentIds: [sameDay.sourceDocumentId, doc.id],
+        });
+      }
+      sameDay.amount = null; // two different answers for the same day: the rent is unclear from then on
+      lease.sourceDocumentIds.push(doc.id);
       continue;
     }
     // Same amount for the same day (e.g. a copy of the letter) → don't add it twice.
     if (!sameDay) {
-      lease.rentChanges.push({ effectiveFrom: x.effectiveFrom, amount: x.newColdRent, sourceDocumentId: doc.id });
+      lease.rentChanges.push({ effectiveFrom: from, amount, sourceDocumentId: doc.id });
     }
     lease.sourceDocumentIds.push(doc.id);
   }

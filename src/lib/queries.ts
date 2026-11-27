@@ -51,7 +51,7 @@ export const getPortfolio = cache(async (date: string = todayIso()) => {
         initialRent: l.initialRent === null ? null : Number(l.initialRent),
         rentChanges: l.rentChanges.map((c) => ({
           effectiveFrom: toIsoDate(c.effectiveFrom),
-          amount: Number(c.amount),
+          amount: c.amount === null ? null : Number(c.amount),
         })),
         documents: l.documents,
       }));

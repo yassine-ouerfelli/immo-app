@@ -86,7 +86,7 @@ model RentChange {
   lease            Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
   leaseId          Int
   effectiveFrom    DateTime  @db.Date
-  amount           Decimal   @db.Decimal(10, 2)
+  amount           Decimal?  @db.Decimal(10, 2) // null = the letter contradicts itself: rent unclear from this date
   sourceDocument   Document? @relation(fields: [sourceDocumentId], references: [id])
   sourceDocumentId Int?
 
