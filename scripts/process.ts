@@ -14,42 +14,14 @@
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
-import fixtures from "../src/lib/__fixtures__/extractions.json";
 import { prisma } from "../src/lib/db";
-import { processDocument, saveDocument } from "../src/lib/documents";
-import { ExtractionSchema } from "../src/lib/extraction";
+import { applyFixture, processDocument, saveDocument } from "../src/lib/documents";
 import { getIssues, getPortfolio } from "../src/lib/queries";
 import { rebuildPortfolio } from "../src/lib/rebuild";
 
 const euro = (n: number | null) => (n === null ? "⚠ unclear" : `${n.toFixed(2)} €`);
 
-/** Store the fixture extraction for this document instead of asking the AI. */
-async function applyFixture(id: number, filename: string) {
-  // The fixture file is an object: { "Mietvertrag_Mueller.pdf": { …extraction… }, … }
-  const fixture = (fixtures as Record<string, unknown>)[filename];
-  if (!fixture) {
-    return prisma.document.update({
-      where: { id },
-      data: { status: "FAILED", error: "No fixture for this file in __fixtures__/extractions.json" },
-    });
-  }
-  // Same Zod check as for real AI answers, so a typo in the fixture file is caught here.
-  const extraction = ExtractionSchema.parse(fixture);
-  return prisma.document.update({
-    where: { id },
-    data: {
-      status: "DONE",
-      error: null,
-      docType: extraction.docType,
-      extraction,
-      model: "fixture",
-      inputTokens: 0,
-      outputTokens: 0,
-      costUsd: 0,
-      processedAt: new Date(),
-    },
-  });
-}
+
 
 async function main() {
   const args = process.argv.slice(2);
@@ -88,6 +60,11 @@ async function main() {
       mimeType: "application/pdf",
       data: fs.readFileSync(file),
     });
+    // Never replace a real AI result with fixture data
+    if (useFixtures && duplicate && document.status === "DONE" && document.model !== "fixture") {
+      console.log(`skip  ${document.filename} (already read by the AI)`);
+      continue;
+    }
     if (useFixtures) {
       const done = await applyFixture(document.id, document.filename);
       console.log(
@@ -131,7 +108,7 @@ async function main() {
   const issues = await getIssues();
   if (issues.length > 0) {
     console.log("\nOpen issues:");
-    for (const i of issues) console.log(`  [${i.kind}] ${i.message}`);
+    for (const i of issues) console.log(`  [${i.kind}] ${i.title}${i.context ? ` (${i.context})` : ""}`);
   }
 }
 

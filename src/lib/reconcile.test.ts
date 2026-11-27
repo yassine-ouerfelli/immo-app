@@ -103,6 +103,57 @@ describe("buildPortfolio when documents are missing", () => {
   });
 });
 
+describe("buildPortfolio with a contradictory rent increase", () => {
+  // The letter says 590 €, its table says 600 € → the AI leaves the amount empty and reports a conflict
+  const schmidtIncrease: SourceDoc = {
+    id: 98,
+    filename: "Mieterhoehung_Schmidt_2026.pdf",
+    extraction: ExtractionSchema.parse({
+      ...fixtures["Mieterhoehung_Mueller_2025.pdf"],
+      propertyAddress: "Hauptstraße 5, 64283 Darmstadt",
+      unitLabel: "Wohnung Nr. 1 (Erdgeschoss)",
+      tenantNames: ["Petra Schmidt"],
+      newColdRent: null,
+      effectiveFrom: "2026-02-01",
+      // Written the way the real AI wrote them
+      conflicts: [{ field: "newColdRent", values: ["590,00 EUR", "600,00 €"], note: "Text says 590 €, table says 600 €" }],
+    }),
+  };
+
+  it("reports a conflict with both amounts, not a missing value, and keeps the old rent", () => {
+    const plan = buildPortfolio([...allDocs, schmidtIncrease]);
+    const forDoc = plan.issues.filter((i) => i.documentIds.includes(98));
+
+    expect(forDoc.map((i) => i.kind)).toEqual(["CONFLICT"]);
+    // \s also matches the non-breaking space Intl puts before "€"
+    expect(forDoc[0].title).toMatch(/^New cold rent: 590,00\s€ or 600,00\s€\?$/);
+
+    const schmidt = find(plan, "Hauptstraße 5", "Wohnung Nr. 1 (Erdgeschoss)").unit!.leases[0];
+    expect(rentOn(schmidt, TODAY)).toBe(560);
+  });
+});
+
+describe("buildPortfolio with an unknown document type", () => {
+  const utilityBill: SourceDoc = {
+    id: 99,
+    filename: "Nebenkosten_2025.pdf",
+    extraction: ExtractionSchema.parse({
+      ...fixtures["Scan_Grundsteuer_2026.pdf"],
+      docType: "other",
+      notes: "Utility bill (Nebenkostenabrechnung) for Lindenstraße 12, 2025",
+    }),
+  };
+
+  it("does not change the portfolio and explains the document in the open issue", () => {
+    const plan = buildPortfolio([...allDocs, utilityBill]);
+    expect(plan.properties).toEqual(buildPortfolio(allDocs).properties);
+
+    const issue = plan.issues.find((i) => i.documentIds.includes(99));
+    expect(issue?.kind).toBe("UNMATCHED");
+    expect(issue?.message).toContain("Utility bill (Nebenkostenabrechnung)");
+  });
+});
+
 describe("buildPortfolio with a second letter for the same lease", () => {
   const termination = allDocs.find((d) => d.filename === "Kuendigungsbestaetigung_Hoffmann.pdf")!;
   const increase = allDocs.find((d) => d.filename === "Mieterhoehung_Mueller_2025.pdf")!;

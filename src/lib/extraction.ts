@@ -67,6 +67,8 @@ Rules:
   (for example the rent in the text and in an attachment), set that field to null
   and add an entry to conflicts with every value. Do not choose one.
 - A copy of a document (e.g. marked "KOPIE") is extracted like the original.
+- If docType is other, write one short sentence in notes saying what the document is
+  (e.g. "Utility bill (Nebenkostenabrechnung) for Lindenstraße 12, 2025").
 - For every value you extract, add an evidence entry with the exact quote it came from.`;
 
 // ─────────────────────────────────────────────

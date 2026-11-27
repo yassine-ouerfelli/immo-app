@@ -28,7 +28,9 @@ export async function rebuildPortfolio(): Promise<PortfolioPlan> {
     .filter((r) => r.status === "FAILED")
     .map((r) => ({
       kind: "FAILED",
-      message: `${r.filename} could not be read: ${r.error ?? "unknown error"}`,
+      title: "Document could not be read",
+      context: r.filename,
+      message: r.error ?? "Unknown error",
       fingerprint: `failed:${r.filename}`,
       documentIds: [r.id],
     }));
@@ -101,6 +103,8 @@ export async function rebuildPortfolio(): Promise<PortfolioPlan> {
         data: {
           kind: i.kind,
           message: i.message,
+          // Title and context go into the existing JSON column, so no migration is needed
+          details: { title: i.title, context: i.context ?? null },
           fingerprint: i.fingerprint,
           documents: { connect: [...new Set(i.documentIds)].map((id) => ({ id })) },
         },

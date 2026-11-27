@@ -1,14 +1,16 @@
 // READ side of the portfolio, for the UI and the scripts.
 // The rent is calculated here from the stored rent changes, never stored itself.
 
+import { cache } from "react";
 import { prisma } from "./db";
-import { currentLease, rentOn, todayIso, toIsoDate } from "./rent";
+import { currentLease, lastRentChange, rentOn, todayIso, toIsoDate } from "./rent";
 
 /**
  * Everything the portfolio page needs, as plain JSON-friendly objects.
  * `date` = which day to look at, "YYYY-MM-DD" (default today). The rent is calculated, not stored.
  */
-export async function getPortfolio(date: string = todayIso()) {
+// cache(): several components on one page can call it, the database is asked only once
+export const getPortfolio = cache(async (date: string = todayIso()) => {
   const properties = await prisma.property.findMany({
     orderBy: { address: "asc" },
     include: {
@@ -33,6 +35,11 @@ export async function getPortfolio(date: string = todayIso()) {
     id: p.id,
     address: p.address,
     documents: p.documents,
+    // All documents this property was built from (its own + those of its leases), each once
+    documentCount: new Set([
+      ...p.documents.map((d) => d.id),
+      ...p.units.flatMap((u) => u.leases.flatMap((l) => l.documents.map((d) => d.id))),
+    ]).size,
     units: p.units.map((u) => {
       // Prisma returns money as Decimal objects and dates as Date objects.
       // Convert to numbers and "YYYY-MM-DD" text, which is what the rent logic works with.
@@ -49,26 +56,57 @@ export async function getPortfolio(date: string = todayIso()) {
         documents: l.documents,
       }));
       const current = currentLease(leases, date);
+      const earlier = current ? leases.filter((l) => l.startDate < current.startDate) : [];
+      const previous = earlier[earlier.length - 1] ?? null;
       return {
         id: u.id,
         label: u.label,
         current: current && { ...current, rent: rentOn(current, date) },
+        previous,
+        lastIncrease: current ? lastRentChange(current, date) : null,
         history: leases,
       };
     }),
   }));
-}
+});
+
+export type PortfolioProperty = Awaited<ReturnType<typeof getPortfolio>>[number];
+export type PortfolioUnit = PortfolioProperty["units"][number];
 
 export async function getIssues() {
-  return prisma.openIssue.findMany({
+  const rows = await prisma.openIssue.findMany({
     orderBy: { kind: "asc" },
     include: { documents: { select: { id: true, filename: true } } },
   });
+  return rows.map((r) => {
+    // `details` is a JSON column written by rebuild.ts: { title, context }
+    const details = (r.details ?? {}) as { title?: string; context?: string | null };
+    return {
+      id: r.id,
+      kind: r.kind,
+      title: details.title ?? r.message,
+      context: details.context ?? null,
+      message: r.message,
+      documents: r.documents,
+    };
+  });
 }
 
-/** Uploaded documents with status and cost, for the upload page (without the PDF bytes). */
+export type PortfolioIssue = Awaited<ReturnType<typeof getIssues>>[number];
+
+export async function getIssueCount() {
+  return prisma.openIssue.count();
+}
+
+/** Number of documents and total AI cost, for the sidebar */
+export async function getDocumentStats() {
+  const result = await prisma.document.aggregate({ _count: true, _sum: { costUsd: true } });
+  return { count: result._count, totalCostUsd: Number(result._sum.costUsd ?? 0) };
+}
+
+/** Uploaded documents with status and cost (without the PDF bytes). */
 export async function getDocuments() {
-  return prisma.document.findMany({
+  const rows = await prisma.document.findMany({
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -81,4 +119,8 @@ export async function getDocuments() {
       processedAt: true,
     },
   });
+  // Decimal → number, so it can be added up and formatted
+  return rows.map((r) => ({ ...r, costUsd: r.costUsd === null ? null : Number(r.costUsd) }));
 }
+
+export type DocumentItem = Awaited<ReturnType<typeof getDocuments>>[number];

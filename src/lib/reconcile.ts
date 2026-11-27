@@ -21,7 +21,9 @@ export type IssueKind = "CONFLICT" | "MISSING" | "UNMATCHED" | "OVERLAP" | "FAIL
 
 export type PlannedIssue = {
   kind: IssueKind;
-  message: string;
+  title: string; // short, e.g. "Cold rent: 750,00 € or 780,00 €?"
+  context?: string; // where, e.g. "Hauptstraße 5 · Wohnung Nr. 2 · Ahmet Yilmaz"
+  message: string; // the longer explanation
   fingerprint: string; // a stable ID for the problem
   documentIds: number[];
 };
@@ -52,6 +54,40 @@ export function isIsoDate(value: string | null): value is string {
   return new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
 }
 
+// ── Text helpers for issue titles ──
+
+const euro = (n: number) => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(n);
+const germanDate = (iso: string) => iso.split("-").reverse().join(".");
+
+const fieldLabels: Record<string, string> = {
+  coldRent: "Cold rent",
+  newColdRent: "New cold rent",
+  leaseStart: "Lease start",
+  leaseEnd: "Lease end",
+  effectiveFrom: "Effective date",
+  propertyAddress: "Address",
+  unitLabel: "Unit",
+  tenantNames: "Tenants",
+};
+const moneyFields = new Set(["coldRent", "newColdRent"]);
+
+/** "750", "750,00 EUR", "1.165,00 €" in a money field → "750,00 €" … · "2025-07-01" → "01.07.2025" · else unchanged */
+function showValue(field: string, value: string): string {
+  const v = value.trim();
+  if (moneyFields.has(field)) {
+    const n = v.replace(/\s*(€|EUR)$/i, "");
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(n)) return euro(Number(n.replace(/\./g, "").replace(",", "."))); // 1.165,00
+    if (/^\d+([.,]\d+)?$/.test(n)) return euro(Number(n.replace(",", "."))); // 750 · 750,00 · 750.00
+  }
+  if (isIsoDate(v)) return germanDate(v);
+  return v;
+}
+
+/** "Hauptstraße 5 · Wohnung Nr. 2 · Ahmet Yilmaz" from whatever the document names */
+function where(x: Extraction): string {
+  return [x.propertyAddress, x.unitLabel, x.tenantNames.join(", ")].filter(Boolean).join(" · ");
+}
+
 function tenantsOf(x: Extraction): PlannedTenant[] {
   return x.tenantNames
     .map((name) => ({ key: normalizeName(name), name: name.trim() }))
@@ -64,6 +100,24 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
   const issues = new Map<string, PlannedIssue>(); // key = fingerprint, so no issue is added twice
   const addIssue = (issue: PlannedIssue) => {
     if (!issues.has(issue.fingerprint)) issues.set(issue.fingerprint, issue);
+  };
+
+  // The AI found a contradiction INSIDE one document (e.g. Yilmaz: 750 € vs 780 €).
+  // Reported for every document type. Returns the fields that are contradictory.
+  const reportAiConflicts = (doc: SourceDoc, key: string) => {
+    const x = doc.extraction;
+    for (const conflict of x.conflicts) {
+      const label = fieldLabels[conflict.field] ?? conflict.field;
+      addIssue({
+        kind: "CONFLICT",
+        title: `${label}: ${conflict.values.map((v) => showValue(conflict.field, v)).join(" or ")}?`,
+        context: where(x),
+        message: conflict.note || `The document gives different values for ${label.toLowerCase()}.`,
+        fingerprint: `conflict:${key}:${conflict.field}`,
+        documentIds: [doc.id],
+      });
+    }
+    return new Set(x.conflicts.map((c) => c.field));
   };
 
   const leases = new Map<string, PlannedLease & { rents: number[] }>(); // key = lease key
@@ -83,6 +137,8 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
     if (!x.propertyAddress || !x.unitLabel || tenants.length === 0 || !isIsoDate(x.leaseStart)) {
       addIssue({
         kind: "MISSING",
+        title: "Lease is missing key data",
+        context: where(x),
         message: `Lease in ${doc.filename} is missing address, unit, tenant or start date.`,
         fingerprint: `missing:${doc.filename}`,
         documentIds: [doc.id],
@@ -115,15 +171,7 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
     lease.sourceDocumentIds.push(doc.id);
     if (x.coldRent !== null) lease.rents.push(x.coldRent);
 
-    // The AI found a contradiction inside the document (e.g. Yilmaz: 750 € vs 780 €).
-    for (const conflict of x.conflicts) {
-      addIssue({
-        kind: "CONFLICT",
-        message: `${x.propertyAddress}, ${x.unitLabel} (${x.tenantNames.join(", ")}): ${conflict.field} is ${conflict.values.join(" or ")}. ${conflict.note}`,
-        fingerprint: `conflict:${leaseKey}:${conflict.field}`,
-        documentIds: [doc.id],
-      });
-    }
+    reportAiConflicts(doc, leaseKey);
   }
 
   // The initial rent is only set when it is clear: exactly one value, no conflict reported.
@@ -135,13 +183,17 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
     } else if (values.length > 1) {
       addIssue({
         kind: "CONFLICT",
-        message: `Documents disagree on the cold rent of one lease: ${values.join(" € / ")} €.`,
+        title: `Cold rent: ${values.map(euro).join(" or ")}?`,
+        context: `${lease.tenants.map((t) => t.name).join(", ")} · lease from ${germanDate(lease.startDate)}`,
+        message: "The documents of this lease give different cold rents.",
         fingerprint: `conflict:${leaseKey}:coldRent`,
         documentIds: lease.sourceDocumentIds,
       });
     } else if (!hasConflict) {
       addIssue({
         kind: "MISSING",
+        title: "Cold rent missing",
+        context: `${lease.tenants.map((t) => t.name).join(", ")} · lease from ${germanDate(lease.startDate)}`,
         message: `No cold rent found for the lease starting ${lease.startDate}.`,
         fingerprint: `missing:${leaseKey}:coldRent`,
         documentIds: lease.sourceDocumentIds,
@@ -173,7 +225,9 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
   const unmatched = (doc: SourceDoc) =>
     addIssue({
       kind: "UNMATCHED",
-      message: `${doc.filename}: no matching lease found (${doc.extraction.tenantNames.join(", ")}, ${doc.extraction.unitLabel ?? "unit unknown"}).`,
+      title: "No matching lease found",
+      context: where(doc.extraction),
+      message: `${doc.filename} could not be linked to exactly one uploaded lease. Is the lease missing?`,
       fingerprint: `unmatched:${doc.filename}`,
       documentIds: [doc.id],
     });
@@ -182,8 +236,19 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
   for (const doc of docs) {
     const x = doc.extraction;
     if (x.docType !== "termination") continue;
+    const contradictory = reportAiConflicts(doc, doc.filename);
     if (!isIsoDate(x.leaseEnd)) {
-      addIssue({ kind: "MISSING", message: `${doc.filename}: no end date found.`, fingerprint: `missing:${doc.filename}`, documentIds: [doc.id] });
+      // Empty because the letter contradicts itself? Then the conflict already explains it.
+      if (!contradictory.has("leaseEnd")) {
+        addIssue({
+          kind: "MISSING",
+          title: "End date missing",
+          context: where(x),
+          message: `${doc.filename}: no end date found.`,
+          fingerprint: `missing:${doc.filename}`,
+          documentIds: [doc.id],
+        });
+      }
       continue;
     }
     const lease = findLease(doc, x.leaseEnd);
@@ -195,7 +260,9 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
     if (lease.endDate !== null && lease.endDate !== x.leaseEnd) {
       addIssue({
         kind: "CONFLICT",
-        message: `${doc.filename}: end date ${x.leaseEnd}, but another document says ${lease.endDate} (${x.tenantNames.join(", ")}, ${x.unitLabel}).`,
+        title: `End date: ${germanDate(lease.endDate)} or ${germanDate(x.leaseEnd)}?`,
+        context: where(x),
+        message: `${doc.filename} says ${germanDate(x.leaseEnd)}, but another document says ${germanDate(lease.endDate)}.`,
         fingerprint: `conflict:${doc.filename}:endDate`,
         documentIds: [...lease.sourceDocumentIds, doc.id],
       });
@@ -210,8 +277,19 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
   for (const doc of docs) {
     const x = doc.extraction;
     if (x.docType !== "rent_increase") continue;
+    const contradictory = reportAiConflicts(doc, doc.filename);
     if (x.newColdRent === null || !isIsoDate(x.effectiveFrom)) {
-      addIssue({ kind: "MISSING", message: `${doc.filename}: no new rent or start date found.`, fingerprint: `missing:${doc.filename}`, documentIds: [doc.id] });
+      // Empty because the letter contradicts itself (e.g. 590 € vs 600 €)? Then the conflict explains it.
+      if (!contradictory.has("newColdRent") && !contradictory.has("effectiveFrom")) {
+        addIssue({
+          kind: "MISSING",
+          title: "New rent or date missing",
+          context: where(x),
+          message: `${doc.filename}: no new rent or start date found.`,
+          fingerprint: `missing:${doc.filename}`,
+          documentIds: [doc.id],
+        });
+      }
       continue;
     }
     const lease = findLease(doc, x.effectiveFrom);
@@ -225,7 +303,9 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
       // Different amount for the same day → don't pick one, flag it.
       addIssue({
         kind: "CONFLICT",
-        message: `${doc.filename}: new rent ${x.newColdRent} € from ${x.effectiveFrom}, but another document says ${sameDay.amount} € (${x.tenantNames.join(", ")}, ${x.unitLabel}).`,
+        title: `New cold rent from ${germanDate(x.effectiveFrom)}: ${euro(sameDay.amount)} or ${euro(x.newColdRent)}?`,
+        context: where(x),
+        message: `${doc.filename} says ${euro(x.newColdRent)}, but another document says ${euro(sameDay.amount)} for the same day.`,
         fingerprint: `conflict:${doc.filename}:newColdRent`,
         documentIds: [sameDay.sourceDocumentId, doc.id],
       });
@@ -246,7 +326,15 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
       remember(addresses, propertyKey, x.propertyAddress);
       taxNotices.set(propertyKey, [...(taxNotices.get(propertyKey) ?? []), doc.id]);
     } else if (x.docType === "tax_notice" || x.docType === "other") {
-      addIssue({ kind: "UNMATCHED", message: `${doc.filename} was not used (not a lease document or no address).`, fingerprint: `unmatched:${doc.filename}`, documentIds: [doc.id] });
+      // The AI's short description tells the user what the unknown document is
+      const what = x.notes ? `: ${x.notes}` : " (not a lease document or no address).";
+      addIssue({
+        kind: "UNMATCHED",
+        title: x.docType === "other" ? "Unknown document type" : "Tax notice without address",
+        message: `${doc.filename} was not used${what}`,
+        fingerprint: `unmatched:${doc.filename}`,
+        documentIds: [doc.id],
+      });
     }
   }
 
@@ -278,7 +366,9 @@ export function buildPortfolio(docs: SourceDoc[]): PortfolioPlan {
       if (before.endDate === null || before.endDate >= after.startDate) {
         addIssue({
           kind: "OVERLAP",
-          message: `${label}: lease of ${before.tenants[0].name} has no end before ${after.tenants[0].name} moves in (${after.startDate}). Is a termination missing?`,
+          title: "Two leases at the same time",
+          context: `${getProperty(propertyKey).address} · ${label}`,
+          message: `The lease of ${before.tenants[0].name} has no end before ${after.tenants[0].name} moves in (${germanDate(after.startDate)}). Is a termination missing?`,
           fingerprint: `overlap:${unitId}:${after.startDate}`,
           documentIds: [...before.sourceDocumentIds, ...after.sourceDocumentIds],
         });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentLease, rentOn } from "./rent";
+import { currentLease, lastRentChange, rentOn } from "./rent";
 
 describe("rentOn", () => {
   const mueller = {
@@ -32,6 +32,23 @@ describe("rentOn", () => {
 
   it("returns null when the rent is unknown", () => {
     expect(rentOn({ ...mueller, initialRent: null, rentChanges: [] }, "2026-01-01")).toBeNull();
+  });
+});
+
+describe("lastRentChange", () => {
+  const mueller = {
+    startDate: "2021-04-01",
+    endDate: null,
+    initialRent: 720,
+    rentChanges: [{ effectiveFrom: "2025-07-01", amount: 780 }],
+  };
+
+  it("returns the increase with the rent before it", () => {
+    expect(lastRentChange(mueller, "2026-11-25")).toEqual({ from: 720, to: 780, effectiveFrom: "2025-07-01" });
+  });
+
+  it("ignores increases that do not apply yet", () => {
+    expect(lastRentChange(mueller, "2025-06-30")).toBeNull();
   });
 });
 

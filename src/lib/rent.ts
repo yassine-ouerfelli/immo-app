@@ -31,6 +31,20 @@ export function rentOn(lease: LeaseLike, date: string): number | null {
   return applied[0]?.amount ?? lease.initialRent;
 }
 
+/**
+ * The last rent change that already applies on `date`, with the rent before it.
+ * Müller on 2026-11-25 → { from: 720, to: 780, effectiveFrom: "2025-07-01" }
+ */
+export function lastRentChange(lease: LeaseLike, date: string) {
+  const applied = lease.rentChanges
+    .filter((c) => c.effectiveFrom <= date)
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  const last = applied[applied.length - 1];
+  if (!last) return null;
+  const before = applied[applied.length - 2]?.amount ?? lease.initialRent;
+  return { from: before, to: last.amount, effectiveFrom: last.effectiveFrom };
+}
+
 /** Is the lease running on `date`? start <= date and (no end or end >= date) */
 export function isActiveOn(lease: Pick<LeaseLike, "startDate" | "endDate">, date: string): boolean {
   return lease.startDate <= date && (lease.endDate === null || lease.endDate >= date);
