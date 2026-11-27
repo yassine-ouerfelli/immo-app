@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 import fixtures from "./__fixtures__/extractions.json";
+import { friendlyError } from "./aiErrors";
 import { prisma } from "./db";
 import { ExtractionSchema, extractDocument } from "./extraction";
 import { rebuildPortfolio } from "./rebuild";
@@ -48,9 +49,10 @@ export async function processDocument(id: number) {
       },
     });
   } catch (e) {
+    console.error(`Document ${id} failed:`, e); // full details stay in the terminal
     return prisma.document.update({
       where: { id },
-      data: { status: "FAILED", error: (e as Error).message, processedAt: new Date() },
+      data: { status: "FAILED", error: friendlyError(e), processedAt: new Date() },
     });
   }
 }
