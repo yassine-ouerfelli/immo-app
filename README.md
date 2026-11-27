@@ -8,7 +8,7 @@ Stack: TypeScript · Next.js 16 · React 19 · Tailwind 4 · PostgreSQL 16 · Pr
 
 ---
 
-## Live demo
+## Demo Video
 
 **https://drive.google.com/drive/folders/1bDxNaDmxQhot-cNMuWEyx-FMVjpJo2bM?usp=sharing**
 
