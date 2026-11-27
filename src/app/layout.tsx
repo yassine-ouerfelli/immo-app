@@ -14,7 +14,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={inter.variable}>
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
-        {/* Phone: sidebar on top. Desktop: sidebar on the left */}
         <div className="flex min-h-screen flex-col md:flex-row">
           <Sidebar />
           <div className="min-w-0 flex-1">{children}</div>

@@ -8,7 +8,7 @@ export const POST = async (request: Request) => {
     const form  = await request.formData() ; 
     const file  =  form.get("file")
     // Test mode only while developing; the real app always uses the AI
-    const useFixtures = process.env.NODE_ENV !== "production" && form.get("fixtures") === "true";
+    const useFixtures = process.env.ENABLE_TEST_MODE === "true" && form.get("fixtures") === "true";
     if(!(file instanceof File)){
         return Response.json({
             error : "No file sent"},{status : 400

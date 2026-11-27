@@ -18,6 +18,9 @@ Stack: TypeScript · Next.js 16 (App Router, API routes) · React 19 · Tailwind
   units (let / vacant) and open issues.
 - **Follow the history of each contract:** rent increases ("Increased from 720 € on 01.07.2025"), the previous
   tenant and when their lease ended, end dates of terminated leases.
+- **See where every value comes from:** each contract lists its source PDFs (e.g. the Becker lease, its copy and
+  the rent increase), the current rent shows the document it comes from ("690 € from Mieterhoehung_Becker_2026.pdf"),
+  and documents about a building (the scanned tax notice) are shown on the property. One click opens the PDF.
 - **Check open issues:** everything the app could not decide (e.g. two different rents in one lease), filterable by
   kind, with the explanation, the source PDF and a suggested next step.
 - **Manage the documents:** open every original PDF, see what the AI recognised and what it cost, and **delete** a
@@ -42,13 +45,14 @@ Then open **Upload**, drop the PDFs (e.g. from `sample-documents/`) and look at 
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | 32 unit tests for the portfolio logic (no database, no AI) |
+| `npm test` | 35 unit tests for the portfolio logic (no database, no AI) |
 | `npm run process` | the whole pipeline in the terminal: all PDFs in `sample-documents/` → database → prints the portfolio |
 | `npm run process -- --fixtures --reset` | same, but with hand-written extractions instead of the AI (free, for development) |
 | `npm run build && npm run start` | production build |
 
 If a page says "Something went wrong": Docker / the database is probably not running (`docker compose up -d`).
-
+For development there is an optional test mode: with `ENABLE_TEST_MODE=true` in `.env`, the upload page shows a
+checkbox that replays prepared results for the 10 sample PDFs instead of calling the AI (no cost).
 ---
 
 ## How it works
@@ -131,6 +135,9 @@ A cheaper model would probably be enough for short letters; I kept one model for
 ---
 
 ## What I left out, and what I would build next
+
+Extras from the task that are done: scans are processed (the scanned tax notice is read and attached to its
+property), every value links to the document it comes from, and the portfolio logic has 35 unit tests.
 
 Left out on purpose ("lieber weniger, dafür richtig"): login, deployment, a date picker ("portfolio as of …").
 

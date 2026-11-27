@@ -14,8 +14,8 @@ export default function UploadPage() {
       />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        {/* Test mode only while developing */}
-        <UploadForm allowTestMode={process.env.NODE_ENV !== "production"} />
+        {/* Test mode only while developing we can enable it in env  */}
+        <UploadForm allowTestMode={process.env.ENABLE_TEST_MODE === "true"} />
         <HowItWorks />
       </div>
     </main>

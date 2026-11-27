@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { DocumentLink } from "@/components/DocumentLink";
 import { AlertIcon } from "@/components/icons";
 import { formatDate, formatEuro } from "@/lib/format";
 import type { PortfolioUnit } from "@/lib/queries";
 import { LeaseHistory } from "./LeaseHistory";
+import { SourceDocuments } from "./SourceDocuments";
 
 export function UnitRow({ unit }: { unit: PortfolioUnit }) {
   const c = unit.current;
@@ -18,6 +20,7 @@ export function UnitRow({ unit }: { unit: PortfolioUnit }) {
           </p>
         ))}
         {unit.history.length > 2 && <LeaseHistory leases={unit.history} />}
+        {c && <SourceDocuments label="Sources" documents={c.documents} />}
       </td>
 
       {c ? (
@@ -29,6 +32,15 @@ export function UnitRow({ unit }: { unit: PortfolioUnit }) {
           <td className="px-5 py-4 text-muted">{formatDate(c.startDate)}</td>
           <td className="px-5 py-4 text-right font-semibold tabular-nums">
             {c.rent === null ? <UnclearBadge /> : formatEuro(c.rent)}
+            {/* Which document this rent comes from */}
+            {c.rentSource && (
+              <p className="mt-1 text-xs font-normal text-muted">
+                from{" "}
+                <DocumentLink id={c.rentSource.id} className="underline decoration-line underline-offset-2 hover:text-brand">
+                  {c.rentSource.filename}
+                </DocumentLink>
+              </p>
+            )}
           </td>
         </>
       ) : (

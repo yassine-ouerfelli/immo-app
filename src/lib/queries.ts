@@ -23,7 +23,7 @@ export const getPortfolio = cache(async (date: string = todayIso()) => {
             include: {
               tenants: true,
               rentChanges: { orderBy: { effectiveFrom: "asc" } },
-              documents: { select: { id: true, filename: true } },
+              documents: { select: { id: true, filename: true, docType: true } },
             },
           },
         },
@@ -52,6 +52,7 @@ export const getPortfolio = cache(async (date: string = todayIso()) => {
         rentChanges: l.rentChanges.map((c) => ({
           effectiveFrom: toIsoDate(c.effectiveFrom),
           amount: c.amount === null ? null : Number(c.amount),
+          sourceDocumentId: c.sourceDocumentId,
         })),
         documents: l.documents,
       }));
@@ -61,7 +62,7 @@ export const getPortfolio = cache(async (date: string = todayIso()) => {
       return {
         id: u.id,
         label: u.label,
-        current: current && { ...current, rent: rentOn(current, date) },
+        current: current && { ...current, rent: rentOn(current, date), rentSource: rentSourceOf(current, date) },
         previous,
         lastIncrease: current ? lastRentChange(current, date) : null,
         history: leases,
@@ -69,6 +70,26 @@ export const getPortfolio = cache(async (date: string = todayIso()) => {
     }),
   }));
 });
+
+type SourceFile = { id: number; filename: string; docType: string | null };
+type LeaseWithSources = {
+  rentChanges: { effectiveFrom: string; sourceDocumentId: number | null }[];
+  documents: SourceFile[];
+};
+
+/**
+ * The document the rent on `date` comes from: the last rent change that already applies,
+ * otherwise the lease contract itself.
+ */
+function rentSourceOf(lease: LeaseWithSources, date: string): SourceFile | null {
+  const applied = lease.rentChanges
+    .filter((c) => c.effectiveFrom <= date)
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  const lastChangeDoc = applied[applied.length - 1]?.sourceDocumentId;
+  if (lastChangeDoc) return lease.documents.find((d) => d.id === lastChangeDoc) ?? null;
+
+  return lease.documents.find((d) => d.docType === "lease") ?? null;
+}
 
 export type PortfolioProperty = Awaited<ReturnType<typeof getPortfolio>>[number];
 export type PortfolioUnit = PortfolioProperty["units"][number];

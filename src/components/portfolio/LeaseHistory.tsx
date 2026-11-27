@@ -1,7 +1,7 @@
 import { formatDate } from "@/lib/format";
 import type { PortfolioUnit } from "@/lib/queries";
 
-// <details> opens/closes without any JavaScript
+
 export function LeaseHistory({ leases }: { leases: PortfolioUnit["history"] }) {
   return (
     <details className="mt-1 text-xs text-muted">

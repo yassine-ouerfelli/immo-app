@@ -28,7 +28,7 @@ export default function PortfolioPage() {
         <PortfolioStats />
       </Suspense>
 
-      {/* Phone: one column. Large screen: properties left, activity right */}
+      
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Suspense fallback={<p className="text-muted">Loading portfolio…</p>}>
           <PortfolioList />

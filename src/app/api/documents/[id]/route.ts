@@ -7,7 +7,6 @@ async function documentIdFrom(ctx: RouteContext<"/api/documents/[id]">) {
   return Number.isInteger(id) ? id : null;
 }
 
-// GET /api/documents/7 → the original PDF, opened in the browser's PDF viewer
 export async function GET(_request: Request, ctx: RouteContext<"/api/documents/[id]">) {
   const documentId = await documentIdFrom(ctx);
   if (documentId === null) {
@@ -32,7 +31,6 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/documents/[
   });
 }
 
-// DELETE /api/documents/7 → remove the document and rebuild the portfolio without it
 export async function DELETE(_request: Request, ctx: RouteContext<"/api/documents/[id]">) {
   const documentId = await documentIdFrom(ctx);
   if (documentId === null) {

@@ -10,7 +10,7 @@ const labels: Record<(typeof kinds)[number], string> = {
   FAILED: "Failed",
 };
 
-// Filter buttons are plain links (?kind=…), so the page stays a server component
+
 export function IssueFilter({ issues, active }: { issues: PortfolioIssue[]; active: string | null }) {
   const chips = [
     { href: "/issues", label: "All", count: issues.length, isActive: active === null },

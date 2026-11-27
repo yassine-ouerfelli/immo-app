@@ -1,6 +1,7 @@
 import { BuildingIcon } from "@/components/icons";
 import { plural } from "@/lib/format";
 import type { PortfolioProperty } from "@/lib/queries";
+import { SourceDocuments } from "./SourceDocuments";
 import { UnitRow } from "./UnitRow";
 
 export function PropertyCard({ property }: { property: PortfolioProperty }) {
@@ -11,7 +12,11 @@ export function PropertyCard({ property }: { property: PortfolioProperty }) {
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-soft text-brand">
             <BuildingIcon />
           </span>
-          <h2 className="font-semibold">{property.address}</h2>
+          <div>
+            <h2 className="font-semibold">{property.address}</h2>
+            {/* Documents about the building itself, e.g. the property tax notice */}
+            <SourceDocuments label="Building documents" documents={property.documents} />
+          </div>
         </div>
         <span className="text-sm text-muted">
           {plural(property.units.length, "unit")} · {plural(property.documentCount, "document")}
