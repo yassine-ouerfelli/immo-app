@@ -9,9 +9,9 @@ export const getLeasesTool = {
     "current tenants, lease start and end date, current monthly cold rent in euros, and the document " +
     "that rent comes from. A unit with no tenants is vacant; an end date of null means the lease has no end date. " +
     "Use it for questions about tenants, leases, end dates, rents, total rent or vacant units. " +
-    "It does not contain open issues or the text of the documents."+
+    "It does not contain open issues or the text of the documents. "+
     "A current rent of null means the rent is unclear (for example, the documents contradict each other); " +
-    "say so and don't treat it as 0. It is listed as an open issue.",
+    "say so and don't treat it as 0. It is listed as an open issue. ",
   input_schema: { type: "object" as const, properties: {} },
 };
 export async function getLeases() {
