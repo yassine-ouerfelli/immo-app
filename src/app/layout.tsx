@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { ChatWidget } from "@/components/chat/ChatWidget";
 import { Sidebar } from "@/components/layout/Sidebar";
 import "./globals.css";
 
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Sidebar />
           <div className="min-w-0 flex-1">{children}</div>
         </div>
+        <ChatWidget />
       </body>
     </html>
   );
